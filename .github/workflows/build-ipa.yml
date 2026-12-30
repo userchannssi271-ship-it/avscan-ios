@@ -1,0 +1,56 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned .app
+        run: |
+          xcodebuild \
+            -project AVScan.xcodeproj \
+            -scheme AVScan \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package unsigned .ipa
+        run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/AVScan.app Payload/
+          zip -r AVScan.ipa Payload
+
+      - name: Upload AVScan.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AVScan-iOS-IPA
+          path: AVScan.ipa
+
+      - name: Publish AVScan.ipa Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.0.${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" AVScan.ipa \
+            --title "AVScan iOS $TAG" \
+            --notes "Tải trực tiếp file AVScan.ipa bên dưới và cài lên iPhone bằng Sideloadly / AltStore / SideStore."
